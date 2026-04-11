@@ -4,13 +4,15 @@ document.addEventListener('DOMContentLoaded', () => {
 	const hoverToggle = document.getElementById("hover-toggle-switch");
 	const profileToggle = document.getElementById("profile-toggle-switch");
 	const redTateToggle = document.getElementById("red-tate-toggle-switch");
+	const recordToggle = document.getElementById("records-toggle-switch");
 
 	const toggles = [
 		"feedQAToggle",
 		"globalToggle",
 		"hoverToggle",
 		"profileToggle",
-		"redTateToggle"
+		"redTateToggle",
+		"recordToggle"
 	]
 
 	const defaultSettings = {
@@ -18,7 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
 		"globalToggle": true,
 		"hoverToggle": false,
 		"profileToggle": false,
-		"redTateToggle": false
+		"redTateToggle": false,
+		"recordToggle": false
 	}
 
 	chrome.storage.sync.get(toggles, (r) => {
@@ -29,6 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			hoverToggle.checked = defaultSettings.hoverToggle;
 			profileToggle.checked = defaultSettings.profileToggle;
 			redTateToggle.checked = defaultSettings.redTateToggle;
+			recordToggle.checked = defaultSettings.recordToggle;
 		}
         else {
 			feedQAToggle.checked = r.feedQAToggle;
@@ -36,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
         	hoverToggle.checked = r.hoverToggle;
         	profileToggle.checked = r.profileToggle;
 			redTateToggle.checked = r.redTateToggle;
+			recordToggle.checked = r.recordToggle;
 		}
 		updateToggles();
     });
@@ -54,7 +59,11 @@ document.addEventListener('DOMContentLoaded', () => {
 	});
 	redTateToggle.addEventListener("change", () => {
 		chrome.storage.sync.set({ redTateToggle: redTateToggle.checked });
-	})
+	});
+	recordToggle.addEventListener("change", () => {
+		chrome.storage.sync.set({ recordToggle: recordToggle.checked });
+	});
+
 
 	function updateToggles() {
         const isEnabled = globalToggle.checked;

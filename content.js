@@ -21,7 +21,7 @@ function findExactLinearGradients() {
             console.warn("Cannot access stylesheet:", sheet.href);
         }
     }
-	return gradientData[0].className.substring(1);
+    return gradientData[0].className.substring(1);
 }
 
 function updateCSSRule(selector, rule, newValue) {
@@ -81,10 +81,14 @@ function getFirstGradientRGB(className) {
 }
 
 (async () => {
-	await chrome.storage.sync.get("redTateToggle", (r) => {
-		if (r.redTateToggle === true) {
-			redTatesGrey();
-		}
+    await chrome.storage.sync.get("redTateToggle", (r) => {
+        if (r.redTateToggle === true) {
+            if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", () => setTimeout(redTatesGrey, 150));
+            } else {
+                setTimeout(redTatesGrey, 150);
+            }
+        }
     });
 })();
 
@@ -96,10 +100,10 @@ function getTextColorForRGB(rgbString) {
 };
 
 function redTatesGrey() {
-	const firstGradient = getFirstGradientRGB(findExactLinearGradients());
-	updateCSSRule(".hKCjTS", "background-color", "rgb(233, 233, 233)");
-	updateCSSRule(".kGEDax", "background-color", firstGradient);
-	updateCSSRule(".kGEDax", "color", getTextColorForRGB(firstGradient));
+    const firstGradient = getFirstGradientRGB(findExactLinearGradients());
+    updateCSSRule(".hKCjTS", "background-color", "rgb(233, 233, 233)");
+    updateCSSRule(".kGEDax", "background-color", firstGradient);
+    updateCSSRule(".kGEDax", "color", getTextColorForRGB(firstGradient));
 };
 
 const elements = [
@@ -107,56 +111,100 @@ const elements = [
     '.user_badge-iq.user_badge-iq--one_line', // IQ values in lists of Bagon elements
     '.hSEdAI', // IQ values on Top Scholars today list
     '.iq_value', // IQ values in forums
-    '.hhZQfn', // IQ values in lists of React elements
-	'.inbox_line_item_detail_forum_post-body_container .user_badge-iq',
+    '.euPUtW', // IQ values in lists of React elements
+    '.gVIgjp', // IQ values in React embeds
+    '.cEbpEC', // IQ values on hover cards
+    '.inbox_line_item_detail_forum_post-body_container .user_badge-iq',
 ];
 
-function replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, doc = document) {
+function replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, recordToggle, doc = document) {
 
-	if (feedQAToggle === true) {
-		const qa = Array.from(doc.querySelectorAll("inbox[inbox-name='newsfeed_inbox'] .feed_dropdown-item"))
-		.filter(el => el.textContent.includes("a question on"));
-		qa.forEach((element) => {
-			element.style.display = "none";
-		})
-	}
-	if (globalToggle === true) {
-		let els = elements.join(", ");
-		if (hoverToggle === false) {
-			els += ", .user_info_with_actions .user_badge-iq, .iqs, .dvgEip";
-		}
-		if (profileToggle === false) {
-			els += ", .profile_identity-iq";
-		}
+    let styleId = "genius-extension-hide-css";
+    let style = doc.getElementById(styleId);
+    if (!style) {
+        style = doc.createElement("style");
+        style.id = styleId;
+        let target = doc.head || doc.documentElement;
+        if (target) {
+            target.appendChild(style);
+        }
+    }
+    
+    let css = "";
+    
+    if (globalToggle === true) {
+        let els = elements.join(", ");
+        if (hoverToggle === false) {
+            els += ", .user_info_with_actions .user_badge-iq, .iqs, .dvgEip";
+        }
+        if (profileToggle === false) {
+            els += ", .profile_identity-iq";
+        }
+        css += els + " { display: none !important; }\n";
+        css += ".white_container .leaderboard-sort_value, .hcvsCs { visibility: hidden !important; }\n";
+    }
 
-		const iqElements = doc.querySelectorAll(els);
-		iqElements.forEach((element) => {
-			element.style.display = "none";
-		});
+    if (feedQAToggle === true) {
+        // Target the known React feed item containers via CSS to prevent FOUC
+        css += "inbox[inbox-name='newsfeed_inbox'] .feed_dropdown-item, .chjJks, .gKIXvM { display: none; }\n";
+    }
 
-		const leaderboardIQ = doc.querySelectorAll(".white_container .leaderboard-sort_value");
-		leaderboardIQ.forEach((element) => {
-			element.style.visibility = "hidden";
-		});
+    if (recordToggle === true) {
+        css += "profile-achievements { display: none !important; }\n";
+    }
+    style.textContent = css;
 
-		const navbarIQ = doc.querySelectorAll('[class*="TextLabel-sc"]');
-		navbarIQ.forEach((element) => {
-			if (element.textContent.includes("Earn")) {
-				element.parentNode.parentNode.parentNode.parentNode.style.display = "none";
-			} else if (element.textContent.includes("IQ")) {
-				element.parentNode.style.display = "none";
-			}
-		});
+    if (feedQAToggle === true) {
+        // Re-show non-QA items caught by the broad CSS selector
+        const nonQa = Array.from(doc.querySelectorAll("inbox[inbox-name='newsfeed_inbox'] .feed_dropdown-item, .chjJks, .gKIXvM"))
+        .filter(el => !el.textContent.includes("a question on"));
+        nonQa.forEach((element) => {
+            element.style.display = "block";
+        })
+    }
+    if (globalToggle === true) {
+        let els = elements.join(", ");
+        if (hoverToggle === false) {
+            els += ", .user_info_with_actions .user_badge-iq, .iqs, .dvgEip";
+        }
+        if (profileToggle === false) {
+            els += ", .profile_identity-iq";
+        }
 
-		const bagonNavbarIQ = doc.querySelectorAll('[class*="header-action-label"]');
-		bagonNavbarIQ.forEach((element) => {
-			if (element.textContent.includes("Earn")) {
-				element.parentNode.style.display = "none";
-			} else if (element.textContent.includes("IQ")) {
-				element.style.display = "none";
-			}
-		});
-	}
+        const iqElements = doc.querySelectorAll(els);
+        iqElements.forEach((element) => {
+            element.style.display = "none";
+        });
+
+        const leaderboardIQ = doc.querySelectorAll(".white_container .leaderboard-sort_value");
+        leaderboardIQ.forEach((element) => {
+            element.style.visibility = "hidden";
+        });
+
+        const navbarIQ = doc.querySelectorAll('[class*="TextLabel-sc"]');
+        navbarIQ.forEach((element) => {
+            if (element.textContent.includes("Earn")) {
+                element.parentNode.parentNode.parentNode.parentNode.style.display = "none";
+            } else if (element.textContent.includes("IQ")) {
+                element.parentNode.style.display = "none";
+            }
+        });
+
+        const bagonNavbarIQ = doc.querySelectorAll('[class*="header-action-label"]');
+        bagonNavbarIQ.forEach((element) => {
+            if (element.textContent.includes("Earn")) {
+                element.parentNode.style.display = "none";
+            } else if (element.textContent.includes("IQ")) {
+                element.style.display = "none";
+            }
+        });
+    }
+    if (recordToggle === true) {
+        const recordElements = doc.querySelectorAll('profile-achievements');
+        recordElements.forEach((element) => {
+            element.remove();
+        });
+    }
 }
 
 function handleNavigation() {
@@ -180,16 +228,8 @@ function debounce(func, wait) {
     };
 }
 
-let globalToggle, hoverToggle, profileToggle, feedQAToggle;
-
-const targetNode = document.body;
-const config = { childList: true, subtree: true };
-const observer = new MutationObserver(
-    debounce(() => {
-        replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle);
-        checkAndAttachIframeObservers();
-    }, 300)
-);
+let globalToggle, hoverToggle, profileToggle, feedQAToggle, recordToggle;
+let observer;
 
 function checkAndAttachIframeObservers() {
     document.querySelectorAll("iframe").forEach((iframe) => {
@@ -220,19 +260,33 @@ function attachObserverToIframe(iframe) {
 }
 
 (async () => {
-	await chrome.storage.sync.get("feedQAToggle", (r) => {
-		feedQAToggle = r.feedQAToggle;
-	});
-    await chrome.storage.sync.get("hoverToggle", (r) => {
-        hoverToggle = r.hoverToggle;
-    });
-    await chrome.storage.sync.get("profileToggle", (r) => {
-        profileToggle = r.profileToggle;
-    });
-    await chrome.storage.sync.get("globalToggle", (r) => {
-        globalToggle = r.globalToggle;
-    });
-	handleNavigation();
-	replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle);
-	observer.observe(targetNode, config);
+    await chrome.storage.sync.get("feedQAToggle", (r) => { feedQAToggle = r.feedQAToggle; });
+    await chrome.storage.sync.get("hoverToggle", (r) => { hoverToggle = r.hoverToggle; });
+    await chrome.storage.sync.get("profileToggle", (r) => { profileToggle = r.profileToggle; });
+    await chrome.storage.sync.get("globalToggle", (r) => { globalToggle = r.globalToggle; });
+    await chrome.storage.sync.get("recordToggle", (r) => { recordToggle = r.recordToggle; });
+    
+    replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, recordToggle);
+
+    function initDOMObservers() {
+        const targetNode = document.body;
+        const config = { childList: true, subtree: true };
+        
+        observer = new MutationObserver(
+            debounce(() => {
+                replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, recordToggle);
+                checkAndAttachIframeObservers();
+            }, 300)
+        );
+
+        handleNavigation();
+        replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, recordToggle);
+        observer.observe(targetNode, config);
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initDOMObservers);
+    } else {
+        initDOMObservers();
+    }
 })();

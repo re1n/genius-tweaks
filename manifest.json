@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Genius Tweaks",
-	"version": "1.1.8",
+	"version": "1.2.0",
 	"description": "Some (potentially) useful tweaks for Genius",
 	"icons": {
 		"16": "16.png",
@@ -21,6 +21,7 @@
 	"content_scripts": [
 	  {
 		"matches": ["*://genius.com/*"],
+		"run_at": "document_start",
 		"js": ["content.js"]
 	  }
 	]
