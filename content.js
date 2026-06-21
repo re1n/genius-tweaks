@@ -101,9 +101,9 @@ function getTextColorForRGB(rgbString) {
 
 function redTatesGrey() {
     const firstGradient = getFirstGradientRGB(findExactLinearGradients());
-    updateCSSRule(".hKCjTS", "background-color", "rgb(233, 233, 233)");
-    updateCSSRule(".kGEDax", "background-color", firstGradient);
-    updateCSSRule(".kGEDax", "color", getTextColorForRGB(firstGradient));
+    updateCSSRule(".gdoeVt", "background-color", "rgb(233, 233, 233)");
+    updateCSSRule(".lpuVlS", "background-color", firstGradient);
+    updateCSSRule(".lpuVlS", "color", getTextColorForRGB(firstGradient));
 };
 
 const elements = [
@@ -144,24 +144,19 @@ function replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, r
         css += ".white_container .leaderboard-sort_value, .hcvsCs { visibility: hidden !important; }\n";
     }
 
-    if (feedQAToggle === true) {
-        // Target the known React feed item containers via CSS to prevent FOUC
-        css += "inbox[inbox-name='newsfeed_inbox'] .feed_dropdown-item, .chjJks, .gKIXvM { display: none; }\n";
-    }
-
     if (recordToggle === true) {
         css += "profile-achievements { display: none !important; }\n";
     }
     style.textContent = css;
 
     if (feedQAToggle === true) {
-        // Re-show non-QA items caught by the broad CSS selector
-        const nonQa = Array.from(doc.querySelectorAll("inbox[inbox-name='newsfeed_inbox'] .feed_dropdown-item, .chjJks, .gKIXvM"))
-        .filter(el => !el.textContent.includes("a question on"));
-        nonQa.forEach((element) => {
-            element.style.display = "block";
+        const qa = Array.from(doc.querySelectorAll(".chjJks, .gKIXvM, inbox[inbox-name='newsfeed_inbox'] .feed_dropdown-item"))
+        .filter(el => el.textContent.includes("a question on"));
+        qa.forEach((element) => {
+            element.style.display = "none";
         })
-    }
+    };
+
     if (globalToggle === true) {
         let els = elements.join(", ");
         if (hoverToggle === false) {
