@@ -1,6 +1,17 @@
-// Role definitions shared by content.js and popup.js.
-//
-// Order matters: it's Genius' own CSS precedence on legacy (Bagon) pages, where a user
+// Settings and role definitions shared by content.js and popup.js.
+
+// Defaults for every setting, used when nothing has been saved yet.
+const GT_DEFAULT_SETTINGS = {
+    feedQAToggle: true,
+    globalToggle: true,
+    hoverToggle: false,
+    profileToggle: false,
+    redTateToggle: false,
+    recordToggle: false,
+    roleColors: {}, // role key -> "#rrggbb"; missing = Genius' default
+};
+
+// Role order matters: it's Genius' own CSS precedence on legacy (Bagon) pages, where a user
 // with several roles gets the colour of the *last* matching role in this list.
 //
 // icon: Genius' default role icon colour. name: Genius' default username colour on

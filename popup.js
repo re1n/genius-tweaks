@@ -1,94 +1,84 @@
+// GT_DEFAULT_SETTINGS, GT_ROLES, GT_ROLE_PRESETS and GT_ROLE_SHAPES come from shared.js.
 const api = globalThis.browser ?? globalThis.chrome;
 
-document.addEventListener('DOMContentLoaded', () => {
-	const feedQAToggle = document.getElementById("feed-qa-toggle-switch");
-    const globalToggle = document.getElementById("global-toggle-switch");
-	const hoverToggle = document.getElementById("hover-toggle-switch");
-	const profileToggle = document.getElementById("profile-toggle-switch");
-	const redTateToggle = document.getElementById("red-tate-toggle-switch");
-	const recordToggle = document.getElementById("records-toggle-switch");
+document.addEventListener("DOMContentLoaded", async () => {
+	const settings = await api.storage.sync.get(GT_DEFAULT_SETTINGS);
 
-	const toggles = [
-		"feedQAToggle",
-		"globalToggle",
-		"hoverToggle",
-		"profileToggle",
-		"redTateToggle",
-		"recordToggle"
-	]
+	document.getElementById("version").textContent = `v${api.runtime.getManifest().version}`;
+	setUpTabs();
+	setUpToggles(settings);
+	setUpRoleColors(settings.roleColors);
+});
 
-	const defaultSettings = {
-		"feedQAToggle": true,
-		"globalToggle": true,
-		"hoverToggle": false,
-		"profileToggle": false,
-		"redTateToggle": false,
-		"recordToggle": false
+// ---------------------------------------------------------------------------
+// Tabs
+// ---------------------------------------------------------------------------
+
+function setUpTabs() {
+	const tabs = [...document.querySelectorAll('[role="tab"]')];
+
+	function select(tab, focus = false) {
+		for (const t of tabs) {
+			const selected = t === tab;
+			t.setAttribute("aria-selected", String(selected));
+			t.tabIndex = selected ? 0 : -1;
+			document.getElementById(t.getAttribute("aria-controls")).hidden = !selected;
+		}
+		if (focus) tab.focus();
+		localStorage.setItem("genius-tweaks-tab", tab.id);
 	}
 
-	api.storage.sync.get(toggles).then((r) => {
-		if (typeof r.globalToggle === "undefined") {
-			api.storage.sync.set(defaultSettings);
-			feedQAToggle.checked = defaultSettings.feedQAToggle;
-			globalToggle.checked = defaultSettings.globalToggle;
-			hoverToggle.checked = defaultSettings.hoverToggle;
-			profileToggle.checked = defaultSettings.profileToggle;
-			redTateToggle.checked = defaultSettings.redTateToggle;
-			recordToggle.checked = defaultSettings.recordToggle;
-		}
-        else {
-			feedQAToggle.checked = r.feedQAToggle;
-			globalToggle.checked = r.globalToggle;
-        	hoverToggle.checked = r.hoverToggle;
-        	profileToggle.checked = r.profileToggle;
-			redTateToggle.checked = r.redTateToggle;
-			recordToggle.checked = r.recordToggle;
-		}
-		updateToggles();
-    });
-
-	feedQAToggle.addEventListener("change", () => {
-		api.storage.sync.set({ feedQAToggle: feedQAToggle.checked });
-	});
-	globalToggle.addEventListener("change", () => {
-		api.storage.sync.set({ globalToggle: globalToggle.checked });
-	});
-	hoverToggle.addEventListener("change", () => {
-		api.storage.sync.set({ hoverToggle: hoverToggle.checked });
-	});
-	profileToggle.addEventListener("change", () => {
-		api.storage.sync.set({ profileToggle: profileToggle.checked });
-	});
-	redTateToggle.addEventListener("change", () => {
-		api.storage.sync.set({ redTateToggle: redTateToggle.checked });
-	});
-	recordToggle.addEventListener("change", () => {
-		api.storage.sync.set({ recordToggle: recordToggle.checked });
+	tabs.forEach((tab, i) => {
+		tab.addEventListener("click", () => select(tab));
+		tab.addEventListener("keydown", (event) => {
+			if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+			const step = event.key === "ArrowRight" ? 1 : -1;
+			select(tabs[(i + step + tabs.length) % tabs.length], true);
+		});
 	});
 
+	const remembered = document.getElementById(localStorage.getItem("genius-tweaks-tab"));
+	if (remembered && tabs.includes(remembered)) select(remembered);
+}
 
-	function updateToggles() {
-        const isEnabled = globalToggle.checked;
-        hoverToggle.disabled = !isEnabled;
-        profileToggle.disabled = !isEnabled;
-    }
-
-    globalToggle.addEventListener("change", updateToggles);
-});
 // ---------------------------------------------------------------------------
-// Role colours (GT_ROLES / GT_ROLE_PRESETS / GT_ROLE_SHAPES come from roles.js)
+// Toggles
 // ---------------------------------------------------------------------------
 
-document.addEventListener('DOMContentLoaded', async () => {
-	const container = document.getElementById("role-colors");
-	const SVG_NS = "http://www.w3.org/2000/svg";
+function setUpToggles(settings) {
+	const inputs = [...document.querySelectorAll("input[data-setting]")];
+
+	function updateDependents() {
+		document.querySelectorAll("[data-depends-on]").forEach((row) => {
+			const parent = document.querySelector(`input[data-setting="${row.dataset.dependsOn}"]`);
+			const enabled = parent.checked;
+			row.classList.toggle("is-disabled", !enabled);
+			row.querySelector("input").disabled = !enabled;
+		});
+	}
+
+	for (const input of inputs) {
+		const key = input.dataset.setting;
+		input.checked = settings[key] === true;
+		input.addEventListener("change", () => {
+			api.storage.sync.set({ [key]: input.checked });
+			updateDependents();
+		});
+	}
+	updateDependents();
+}
+
+// ---------------------------------------------------------------------------
+// Role colours
+// ---------------------------------------------------------------------------
+
+function setUpRoleColors(savedColors) {
+	const list = document.getElementById("role-list");
+	const roleColors = { ...savedColors };
 	const HEX_PATTERN = /^#?([0-9a-f]{6})$/i;
 
-	let { roleColors } = await api.storage.sync.get({ roleColors: {} });
-	roleColors = { ...roleColors };
-
-	// Debounced: dragging the colour picker fires many input events, and sync storage
-	// limits writes per minute. Flushed when the popup closes so nothing is lost.
+	// Debounced: dragging the picker fires many input events, and sync storage limits
+	// writes per minute. Flushed when the popup closes so nothing is lost.
 	let saveTimer = null;
 	function flush() {
 		if (saveTimer === null) return;
@@ -105,159 +95,116 @@ document.addEventListener('DOMContentLoaded', async () => {
 		if (document.visibilityState === "hidden") flush();
 	});
 
-	// Only one custom picker open at a time.
-	let closeOpenPicker = null;
+	let collapseOpenRole = null; // only one role editor open at a time
 
-	function makeRow(role) {
-		const row = document.createElement("div");
-		row.className = "role-row";
+	function makeRole(role) {
+		const container = el("div", { class: "role" });
 
-		const header = document.createElement("div");
-		header.className = "role-row-header";
+		const header = el("button", { type: "button", class: "row role-header", "aria-expanded": "false" });
+		const icon = svg(GT_ROLE_SHAPES[role.shape], "role-icon");
+		const label = el("span", { class: "row-text" }, [el("span", { class: "row-label" }, role.label)]);
+		const value = el("span", { class: "role-value" });
+		const chevron = svg('<path d="M1 3.5 5 7.5 9 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>', "role-chevron");
+		header.append(icon, label, value, chevron);
 
-		const icon = document.createElementNS(SVG_NS, "svg");
-		icon.setAttribute("viewBox", "0 0 10 10");
-		icon.setAttribute("class", "role-icon");
-		icon.innerHTML = GT_ROLE_SHAPES[role.shape];
-
-		const label = document.createElement("span");
-		label.textContent = role.label;
-
-		const reset = document.createElement("button");
-		reset.type = "button";
-		reset.className = "btn btn-link btn-sm role-reset";
-		reset.textContent = "Reset to default";
-
-		header.append(icon, label, reset);
-
-		const controls = document.createElement("div");
-		controls.className = "role-controls";
+		const editor = el("div", { class: "role-editor", hidden: "" });
+		header.setAttribute("aria-controls", (editor.id = `role-editor-${role.key}`));
 
 		const swatches = GT_ROLE_PRESETS.map((preset) => {
-			const swatch = document.createElement("button");
-			swatch.type = "button";
-			swatch.className = "role-swatch";
+			const swatch = el("button", {
+				type: "button",
+				class: "swatch",
+				title: `${preset.label} · ${preset.color}`,
+				"aria-label": preset.label,
+				"aria-pressed": "false",
+			});
 			swatch.style.backgroundColor = preset.color;
-			swatch.title = `${preset.label} (${preset.color})`;
-			swatch.setAttribute("aria-label", swatch.title);
 			swatch.addEventListener("click", () => setColor(preset.color));
-			controls.append(swatch);
 			return { swatch, color: preset.color };
 		});
 
-		// Custom colour: an in-popup picker rather than <input type="color">, whose native
-		// dialog steals focus from the extension popup in Firefox, so the chosen colour
-		// never arrives.
-		const pickerButton = document.createElement("button");
-		pickerButton.type = "button";
-		pickerButton.className = "role-custom";
-		pickerButton.title = "Custom colour";
-		pickerButton.setAttribute("aria-label", `${role.label} custom colour`);
-		pickerButton.setAttribute("aria-expanded", "false");
-
 		const picker = createColorPicker((color) => setColor(color, true));
-		picker.element.hidden = true;
 
-		function togglePicker(open = picker.element.hidden) {
-			if (open && closeOpenPicker) closeOpenPicker();
-			picker.element.hidden = !open;
-			pickerButton.setAttribute("aria-expanded", String(open));
-			closeOpenPicker = open ? () => togglePicker(false) : null;
-			if (open) picker.setColor(current());
-		}
-		pickerButton.addEventListener("click", () => togglePicker());
-
-		const hex = document.createElement("input");
-		hex.type = "text";
-		hex.className = "form-control form-control-sm role-hex";
-		hex.maxLength = 7;
-		hex.spellcheck = false;
-		hex.setAttribute("aria-label", `${role.label} colour hex code`);
+		const hex = el("input", {
+			type: "text",
+			class: "hex-input",
+			maxlength: "7",
+			spellcheck: "false",
+			autocomplete: "off",
+			"aria-label": `${role.label} colour hex code`,
+		});
 		hex.addEventListener("change", () => {
 			const match = hex.value.trim().match(HEX_PATTERN);
 			if (match) setColor(`#${match[1]}`);
 			else render();
 		});
 
-		controls.append(pickerButton, hex);
-		row.append(header, controls, picker.element);
+		const reset = el("button", { type: "button", class: "reset-button" }, "Reset to default");
+		reset.addEventListener("click", () => setColor(role.icon));
+
+		editor.append(
+			el("div", { class: "swatches" }, swatches.map((s) => s.swatch)),
+			picker.element,
+			el("div", { class: "role-editor-footer" }, [hex, reset]),
+		);
+		container.append(header, editor);
+
+		function expand(open) {
+			if (open && collapseOpenRole) collapseOpenRole();
+			editor.hidden = !open;
+			header.setAttribute("aria-expanded", String(open));
+			collapseOpenRole = open ? () => expand(false) : null;
+			if (open) picker.setColor(current());
+		}
+		header.addEventListener("click", () => expand(editor.hidden));
 
 		function current() {
 			return roleColors[role.key] || role.icon;
 		}
 
 		function render() {
-			const color = current().toLowerCase();
+			const color = current();
+			const custom = Boolean(roleColors[role.key]);
 			icon.style.fill = color;
-			pickerButton.style.setProperty("--current", color);
+			value.textContent = custom ? color : "Default";
+			value.classList.toggle("is-custom", custom);
 			hex.value = color;
-			reset.hidden = !roleColors[role.key];
-			swatches.forEach(({ swatch, color: c }) => swatch.classList.toggle("active", c === color));
+			reset.disabled = !custom;
+			for (const { swatch, color: c } of swatches) {
+				swatch.setAttribute("aria-pressed", String(c === color));
+			}
 		}
 
 		function setColor(color, fromPicker = false) {
 			color = color.toLowerCase();
 			if (color === role.icon) delete roleColors[role.key];
 			else roleColors[role.key] = color;
-			// Keep the open picker in sync with swatches/hex/reset (but not with itself,
-			// so its hue doesn't jump when saturation or brightness hits zero).
-			if (!fromPicker && !picker.element.hidden) picker.setColor(color);
+			// Keep the picker in sync with swatches/hex/reset (but not with itself, so its
+			// hue doesn't jump when saturation or brightness hits zero).
+			if (!fromPicker && !editor.hidden) picker.setColor(color);
 			render();
 			save();
 		}
 
-		reset.addEventListener("click", () => setColor(role.icon));
 		render();
-		return row;
+		return container;
 	}
 
 	// Highest role first, as users think of them.
-	[...GT_ROLES].reverse().forEach((role) => container.append(makeRow(role)));
-});
-
-// ---------------------------------------------------------------------------
-// Minimal HSV colour picker: a saturation/brightness square and a hue slider.
-// ---------------------------------------------------------------------------
-
-function hsvToHex(h, s, v) {
-	const f = (n) => {
-		const k = (n + h / 60) % 6;
-		return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))));
-	};
-	return "#" + [f(5), f(3), f(1)].map((c) => c.toString(16).padStart(2, "0")).join("");
+	[...GT_ROLES].reverse().forEach((role) => list.append(makeRole(role)));
 }
 
-function hexToHsv(hex) {
-	const n = parseInt(hex.slice(1), 16);
-	const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
-	const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
-	let h = 0;
-	if (d) {
-		if (max === r) h = 60 * (((g - b) / d) % 6);
-		else if (max === g) h = 60 * ((b - r) / d + 2);
-		else h = 60 * ((r - g) / d + 4);
-	}
-	return { h: (h + 360) % 360, s: max ? d / max : 0, v: max };
-}
+// ---------------------------------------------------------------------------
+// Colour picker: a saturation/brightness area and a hue slider, rendered in the popup.
+// (Not <input type="color">: in Firefox its native dialog steals focus from the popup,
+// so the chosen colour never arrives.)
+// ---------------------------------------------------------------------------
 
 function createColorPicker(onChange) {
-	const element = document.createElement("div");
-	element.className = "role-picker";
-
-	const area = document.createElement("div");
-	area.className = "role-picker-area";
-	const handle = document.createElement("div");
-	handle.className = "role-picker-handle";
-	area.append(handle);
-
-	const hue = document.createElement("input");
-	hue.type = "range";
-	hue.className = "role-picker-hue";
-	hue.min = "0";
-	hue.max = "359";
-	hue.setAttribute("aria-label", "Hue");
-
-	element.append(area, hue);
+	const handle = el("div", { class: "picker-handle" });
+	const area = el("div", { class: "picker-area", "aria-label": "Saturation and brightness" }, [handle]);
+	const hue = el("input", { type: "range", class: "picker-hue", min: "0", max: "359", "aria-label": "Hue" });
+	const element = el("div", { class: "picker" }, [area, hue]);
 
 	let hsv = { h: 0, s: 0, v: 1 };
 
@@ -265,20 +212,16 @@ function createColorPicker(onChange) {
 		area.style.backgroundColor = `hsl(${hsv.h}, 100%, 50%)`;
 		handle.style.left = `${hsv.s * 100}%`;
 		handle.style.top = `${(1 - hsv.v) * 100}%`;
-		handle.style.backgroundColor = hsvToHex(hsv.h, hsv.s, hsv.v);
+		handle.style.backgroundColor = hsvToHex(hsv);
 		hue.value = String(Math.round(hsv.h));
-	}
-
-	function emit() {
-		draw();
-		onChange(hsvToHex(hsv.h, hsv.s, hsv.v));
 	}
 
 	function pickAt(event) {
 		const rect = area.getBoundingClientRect();
-		hsv.s = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-		hsv.v = 1 - Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
-		emit();
+		hsv.s = clamp((event.clientX - rect.left) / rect.width);
+		hsv.v = 1 - clamp((event.clientY - rect.top) / rect.height);
+		draw();
+		onChange(hsvToHex(hsv));
 	}
 
 	area.addEventListener("pointerdown", (event) => {
@@ -290,7 +233,8 @@ function createColorPicker(onChange) {
 	});
 	hue.addEventListener("input", () => {
 		hsv.h = Number(hue.value);
-		emit();
+		draw();
+		onChange(hsvToHex(hsv));
 	});
 
 	return {
@@ -300,4 +244,50 @@ function createColorPicker(onChange) {
 			draw();
 		},
 	};
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function el(tag, attrs = {}, children = []) {
+	const node = document.createElement(tag);
+	for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+	node.append(...[].concat(children));
+	return node;
+}
+
+function svg(inner, className) {
+	const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	node.setAttribute("viewBox", "0 0 10 10");
+	node.setAttribute("class", className);
+	node.setAttribute("aria-hidden", "true");
+	node.innerHTML = inner;
+	return node;
+}
+
+const clamp = (n) => Math.min(1, Math.max(0, n));
+
+function hsvToHex({ h, s, v }) {
+	const f = (n) => {
+		const k = (n + h / 60) % 6;
+		return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))));
+	};
+	return "#" + [f(5), f(3), f(1)].map((c) => c.toString(16).padStart(2, "0")).join("");
+}
+
+function hexToHsv(hex) {
+	const n = parseInt(hex.slice(1), 16);
+	const r = ((n >> 16) & 255) / 255;
+	const g = ((n >> 8) & 255) / 255;
+	const b = (n & 255) / 255;
+	const max = Math.max(r, g, b);
+	const d = max - Math.min(r, g, b);
+	let h = 0;
+	if (d) {
+		if (max === r) h = 60 * (((g - b) / d) % 6);
+		else if (max === g) h = 60 * ((b - r) / d + 2);
+		else h = 60 * ((r - g) / d + 4);
+	}
+	return { h: (h + 360) % 360, s: max ? d / max : 0, v: max };
 }

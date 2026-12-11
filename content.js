@@ -260,7 +260,7 @@ function greyRedTates(doc = document) {
 }
 
 // ---------------------------------------------------------------------------
-// Role colours (GT_ROLES comes from roles.js)
+// Role colours (GT_ROLES comes from shared.js)
 //
 // Legacy (Bagon) pages use plain classes: ".user_badge-role_icon--editor" for icons and a
 // role class on badges/tooltips for username colours. React pages only colour the role
@@ -374,16 +374,7 @@ function debounce(func, wait) {
     };
 }
 
-// Same defaults as popup.js, so the extension works before the popup is first opened.
-const defaultSettings = {
-    feedQAToggle: true,
-    globalToggle: true,
-    hoverToggle: false,
-    profileToggle: false,
-    redTateToggle: false,
-    recordToggle: false,
-    roleColors: {}, // role key -> "#rrggbb"; missing = Genius' default
-};
+const defaultSettings = GT_DEFAULT_SETTINGS; // from shared.js
 let settings = { ...defaultSettings };
 
 function attachObserverToIframe(iframe) {

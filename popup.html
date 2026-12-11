@@ -1,57 +1,89 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
-	<link rel="preconnect" href="https://fonts.googleapis.com">
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link href="https://fonts.googleapis.com/css2?family=Funnel+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-	<link href="popup.css" rel="stylesheet">
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Genius Tweaks</title>
+	<link rel="stylesheet" href="popup.css">
 </head>
 <body>
-	<div class="container">
-		<div class="h5 mt-3 text-center">
-			Genius Tweaks
-		</div>
-		<div class="mt-3">
-			<div id="feed-qa-toggle" class="form-check form-switch">
-				<input class="form-check-input" type="checkbox" role="switch" id="feed-qa-toggle-switch">
-				<label class="form-check-label"	for="feed-qa-toggle-switch">Hide Q&A in feed (may break on Bagon)</label>
-			</div>
-		</div>
-		<div class="mt-3">
-			<div id="global-toggle" class="form-check form-switch">
-				<input class="form-check-input" type="checkbox" role="switch" id="global-toggle-switch">
-				<label class="form-check-label"	for="global-toggle-switch">Hide IQ</label>
-			</div>
-			<div id="hover-toggle" class="form-check form-switch ms-3">
-				<input class="form-check-input" type="checkbox" role="switch" id="hover-toggle-switch">
-				<small><label class="form-check-label"	for="hover-toggle-switch">Show IQ when hovering over name</label></small>
-			</div>
-			<div id="profile-toggle" class="form-check form-switch ms-3">
-				<input class="form-check-input" type="checkbox" role="switch" id="profile-toggle-switch">
-				<small><label class="form-check-label"	for="profile-toggle-switch">Show IQ on user profiles</label></small>
-			</div>
-		</div>
-		<div class="mt-3">
-			<div id="red-tate-toggle" class="form-check form-switch">
-				<input class="form-check-input" type="checkbox" role="switch" id="red-tate-toggle-switch">
-				<label class="form-check-label"	for="red-tate-toggle-switch">Make red tates appear grey (Ed+ only)</label>
-			</div>
-		</div>
-		<div class="mt-3">
-			<div id="records-toggle" class="form-check form-switch">
-				<input class="form-check-input" type="checkbox" role="switch" id="records-toggle-switch">
-				<label class="form-check-label"	for="records-toggle-switch">Hide profile records</label>
-			</div>
-		</div>
-		<details class="mt-3 mb-3 role-colors">
-			<summary>Role colours</summary>
-			<small class="text-muted d-block mt-1">Recolour role icons (and usernames on older pages). Pick a preset, use the picker, or type a hex code.</small>
-			<div id="role-colors" class="mt-2"></div>
-		</details>
+	<header class="header">
+		<img class="header-logo" src="48.png" alt="" width="20" height="20">
+		<h1 class="header-title">Genius Tweaks</h1>
+		<span class="header-version" id="version"></span>
+	</header>
+
+	<div class="tabs" role="tablist" aria-label="Settings sections">
+		<button class="tab" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true">General</button>
+		<button class="tab" role="tab" id="tab-roles" aria-controls="panel-roles" aria-selected="false" tabindex="-1">Role colours</button>
 	</div>
-    <script src="roles.js"></script>
-    <script src="popup.js"></script>
-	<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+
+	<main>
+		<section class="panel" id="panel-general" role="tabpanel" aria-labelledby="tab-general">
+			<h2 class="group-title">Feed</h2>
+			<div class="group">
+				<label class="row">
+					<span class="row-text">
+						<span class="row-label">Hide Q&amp;A</span>
+						<span class="row-desc">Remove asked and answered questions from your feed</span>
+					</span>
+					<input class="switch" type="checkbox" role="switch" data-setting="feedQAToggle">
+				</label>
+			</div>
+
+			<h2 class="group-title">IQ</h2>
+			<div class="group">
+				<label class="row">
+					<span class="row-text">
+						<span class="row-label">Hide IQ</span>
+						<span class="row-desc">Hide IQ counts and leaderboard scores across the site</span>
+					</span>
+					<input class="switch" type="checkbox" role="switch" data-setting="globalToggle">
+				</label>
+				<label class="row row-sub" data-depends-on="globalToggle">
+					<span class="row-text">
+						<span class="row-label">Show in hover cards</span>
+					</span>
+					<input class="switch" type="checkbox" role="switch" data-setting="hoverToggle">
+				</label>
+				<label class="row row-sub" data-depends-on="globalToggle">
+					<span class="row-text">
+						<span class="row-label">Show on user profiles</span>
+					</span>
+					<input class="switch" type="checkbox" role="switch" data-setting="profileToggle">
+				</label>
+			</div>
+
+			<h2 class="group-title">Annotations</h2>
+			<div class="group">
+				<label class="row">
+					<span class="row-text">
+						<span class="row-label">Grey out red tates</span>
+						<span class="row-desc">Show unreviewed annotations like reviewed ones. Editors and above.</span>
+					</span>
+					<input class="switch" type="checkbox" role="switch" data-setting="redTateToggle">
+				</label>
+			</div>
+
+			<h2 class="group-title">Profiles</h2>
+			<div class="group">
+				<label class="row">
+					<span class="row-text">
+						<span class="row-label">Hide records</span>
+						<span class="row-desc">Hide the records section on user profiles</span>
+					</span>
+					<input class="switch" type="checkbox" role="switch" data-setting="recordToggle">
+				</label>
+			</div>
+		</section>
+
+		<section class="panel" id="panel-roles" role="tabpanel" aria-labelledby="tab-roles" hidden>
+			<p class="panel-intro">Recolour role icons across Genius. On older pages, like forums and profiles, usernames change too.</p>
+			<div class="group" id="role-list"></div>
+		</section>
+	</main>
+
+	<script src="shared.js"></script>
+	<script src="popup.js"></script>
 </body>
 </html>

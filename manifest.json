@@ -12,6 +12,9 @@
 	"action": {
 		"default_popup": "popup.html"
 	},
+	"options_ui": {
+		"page": "popup.html"
+	},
 	"permissions": [
 		"storage"
 	],
@@ -22,7 +25,7 @@
 	  {
 		"matches": ["*://genius.com/*"],
 		"run_at": "document_start",
-		"js": ["roles.js", "content.js"]
+		"js": ["shared.js", "content.js"]
 	  }
 	]
   }
