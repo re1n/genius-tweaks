@@ -56,11 +56,83 @@ body {
 	outline-offset: 1px;
 }
 
-.role-color {
+.role-custom {
 	width: 28px;
 	height: 24px;
-	padding: 1px;
+	padding: 3px;
+	border: 1px solid #999;
+	border-radius: 4px;
+	/* rainbow ring around the current colour */
+	background:
+		linear-gradient(var(--current, #fff), var(--current, #fff)) content-box,
+		conic-gradient(red, yellow, lime, cyan, blue, magenta, red) border-box;
 	flex-shrink: 0;
+}
+
+.role-custom[aria-expanded="true"] {
+	outline: 2px solid #000;
+	outline-offset: 1px;
+}
+
+.role-picker {
+	margin-top: 6px;
+}
+
+.role-picker-area {
+	position: relative;
+	height: 110px;
+	border-radius: 4px;
+	background-image:
+		linear-gradient(to top, #000, transparent),
+		linear-gradient(to right, #fff, transparent);
+	cursor: crosshair;
+	touch-action: none;
+}
+
+.role-picker-handle {
+	position: absolute;
+	width: 14px;
+	height: 14px;
+	margin: -7px 0 0 -7px;
+	border: 2px solid #fff;
+	border-radius: 50%;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+	pointer-events: none;
+}
+
+.role-picker-hue {
+	-webkit-appearance: none;
+	appearance: none;
+	display: block;
+	width: 100%;
+	height: 12px;
+	margin-top: 8px;
+	border-radius: 6px;
+	background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red);
+	cursor: pointer;
+}
+
+.role-picker-hue::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 14px;
+	height: 14px;
+	border: 2px solid #fff;
+	border-radius: 50%;
+	background: transparent;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+
+.role-picker-hue::-moz-range-thumb {
+	width: 10px;
+	height: 10px;
+	border: 2px solid #fff;
+	border-radius: 50%;
+	background: transparent;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+
+.role-picker-hue::-moz-range-track {
+	background: transparent;
 }
 
 .role-hex {

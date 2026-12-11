@@ -88,12 +88,25 @@ document.addEventListener('DOMContentLoaded', async () => {
 	roleColors = { ...roleColors };
 
 	// Debounced: dragging the colour picker fires many input events, and sync storage
-	// limits writes per minute.
-	let saveTimer;
+	// limits writes per minute. Flushed when the popup closes so nothing is lost.
+	let saveTimer = null;
+	function flush() {
+		if (saveTimer === null) return;
+		clearTimeout(saveTimer);
+		saveTimer = null;
+		api.storage.sync.set({ roleColors });
+	}
 	function save() {
 		clearTimeout(saveTimer);
-		saveTimer = setTimeout(() => api.storage.sync.set({ roleColors }), 250);
+		saveTimer = setTimeout(flush, 250);
 	}
+	window.addEventListener("pagehide", flush);
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "hidden") flush();
+	});
+
+	// Only one custom picker open at a time.
+	let closeOpenPicker = null;
 
 	function makeRow(role) {
 		const row = document.createElement("div");
@@ -132,11 +145,27 @@ document.addEventListener('DOMContentLoaded', async () => {
 			return { swatch, color: preset.color };
 		});
 
-		const picker = document.createElement("input");
-		picker.type = "color";
-		picker.className = "form-control form-control-color role-color";
-		picker.title = "Custom colour";
-		picker.addEventListener("input", () => setColor(picker.value));
+		// Custom colour: an in-popup picker rather than <input type="color">, whose native
+		// dialog steals focus from the extension popup in Firefox, so the chosen colour
+		// never arrives.
+		const pickerButton = document.createElement("button");
+		pickerButton.type = "button";
+		pickerButton.className = "role-custom";
+		pickerButton.title = "Custom colour";
+		pickerButton.setAttribute("aria-label", `${role.label} custom colour`);
+		pickerButton.setAttribute("aria-expanded", "false");
+
+		const picker = createColorPicker((color) => setColor(color, true));
+		picker.element.hidden = true;
+
+		function togglePicker(open = picker.element.hidden) {
+			if (open && closeOpenPicker) closeOpenPicker();
+			picker.element.hidden = !open;
+			pickerButton.setAttribute("aria-expanded", String(open));
+			closeOpenPicker = open ? () => togglePicker(false) : null;
+			if (open) picker.setColor(current());
+		}
+		pickerButton.addEventListener("click", () => togglePicker());
 
 		const hex = document.createElement("input");
 		hex.type = "text";
@@ -150,8 +179,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 			else render();
 		});
 
-		controls.append(picker, hex);
-		row.append(header, controls);
+		controls.append(pickerButton, hex);
+		row.append(header, controls, picker.element);
 
 		function current() {
 			return roleColors[role.key] || role.icon;
@@ -160,16 +189,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 		function render() {
 			const color = current().toLowerCase();
 			icon.style.fill = color;
-			picker.value = color;
+			pickerButton.style.setProperty("--current", color);
 			hex.value = color;
 			reset.hidden = !roleColors[role.key];
 			swatches.forEach(({ swatch, color: c }) => swatch.classList.toggle("active", c === color));
 		}
 
-		function setColor(color) {
+		function setColor(color, fromPicker = false) {
 			color = color.toLowerCase();
 			if (color === role.icon) delete roleColors[role.key];
 			else roleColors[role.key] = color;
+			// Keep the open picker in sync with swatches/hex/reset (but not with itself,
+			// so its hue doesn't jump when saturation or brightness hits zero).
+			if (!fromPicker && !picker.element.hidden) picker.setColor(color);
 			render();
 			save();
 		}
@@ -182,3 +214,90 @@ document.addEventListener('DOMContentLoaded', async () => {
 	// Highest role first, as users think of them.
 	[...GT_ROLES].reverse().forEach((role) => container.append(makeRow(role)));
 });
+
+// ---------------------------------------------------------------------------
+// Minimal HSV colour picker: a saturation/brightness square and a hue slider.
+// ---------------------------------------------------------------------------
+
+function hsvToHex(h, s, v) {
+	const f = (n) => {
+		const k = (n + h / 60) % 6;
+		return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))));
+	};
+	return "#" + [f(5), f(3), f(1)].map((c) => c.toString(16).padStart(2, "0")).join("");
+}
+
+function hexToHsv(hex) {
+	const n = parseInt(hex.slice(1), 16);
+	const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+	const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+	let h = 0;
+	if (d) {
+		if (max === r) h = 60 * (((g - b) / d) % 6);
+		else if (max === g) h = 60 * ((b - r) / d + 2);
+		else h = 60 * ((r - g) / d + 4);
+	}
+	return { h: (h + 360) % 360, s: max ? d / max : 0, v: max };
+}
+
+function createColorPicker(onChange) {
+	const element = document.createElement("div");
+	element.className = "role-picker";
+
+	const area = document.createElement("div");
+	area.className = "role-picker-area";
+	const handle = document.createElement("div");
+	handle.className = "role-picker-handle";
+	area.append(handle);
+
+	const hue = document.createElement("input");
+	hue.type = "range";
+	hue.className = "role-picker-hue";
+	hue.min = "0";
+	hue.max = "359";
+	hue.setAttribute("aria-label", "Hue");
+
+	element.append(area, hue);
+
+	let hsv = { h: 0, s: 0, v: 1 };
+
+	function draw() {
+		area.style.backgroundColor = `hsl(${hsv.h}, 100%, 50%)`;
+		handle.style.left = `${hsv.s * 100}%`;
+		handle.style.top = `${(1 - hsv.v) * 100}%`;
+		handle.style.backgroundColor = hsvToHex(hsv.h, hsv.s, hsv.v);
+		hue.value = String(Math.round(hsv.h));
+	}
+
+	function emit() {
+		draw();
+		onChange(hsvToHex(hsv.h, hsv.s, hsv.v));
+	}
+
+	function pickAt(event) {
+		const rect = area.getBoundingClientRect();
+		hsv.s = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+		hsv.v = 1 - Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+		emit();
+	}
+
+	area.addEventListener("pointerdown", (event) => {
+		area.setPointerCapture(event.pointerId);
+		pickAt(event);
+	});
+	area.addEventListener("pointermove", (event) => {
+		if (area.hasPointerCapture(event.pointerId)) pickAt(event);
+	});
+	hue.addEventListener("input", () => {
+		hsv.h = Number(hue.value);
+		emit();
+	});
+
+	return {
+		element,
+		setColor(hex) {
+			hsv = hexToHsv(hex);
+			draw();
+		},
+	};
+}
