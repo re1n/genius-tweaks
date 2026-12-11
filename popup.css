@@ -1,5 +1,69 @@
 body {
 	width: 350px;
-	height: 200px;
+	min-height: 200px;
 	font-family: "Funnel Sans", sans-serif;
+}
+
+.role-colors summary {
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.role-row {
+	padding: 6px 0;
+	border-top: 1px solid #eee;
+}
+
+.role-row-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.role-icon {
+	width: 12px;
+	height: 12px;
+	overflow: visible;
+	stroke: #000;
+	stroke-width: 1px;
+	flex-shrink: 0;
+}
+
+.role-reset {
+	margin-left: auto;
+	padding: 0;
+	font-size: 0.75rem;
+}
+
+.role-controls {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-top: 4px;
+}
+
+.role-swatch {
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: 1px solid #999;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.role-swatch.active {
+	outline: 2px solid #000;
+	outline-offset: 1px;
+}
+
+.role-color {
+	width: 28px;
+	height: 24px;
+	padding: 1px;
+	flex-shrink: 0;
+}
+
+.role-hex {
+	width: 76px;
+	font-family: monospace;
 }

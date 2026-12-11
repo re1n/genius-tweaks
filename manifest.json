@@ -22,7 +22,7 @@
 	  {
 		"matches": ["*://genius.com/*"],
 		"run_at": "document_start",
-		"js": ["content.js"]
+		"js": ["roles.js", "content.js"]
 	  }
 	]
   }

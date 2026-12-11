@@ -65,6 +65,8 @@ function buildCSS(settings) {
     if (settings.redTateToggle === true) {
         css += redTateCSS;
     }
+
+    css += roleColorCSS(settings.roleColors);
     return css;
 }
 
@@ -178,7 +180,9 @@ const NORMAL_TATE_BG = "rgb(233, 233, 233)";
 const seenHighlightClasses = new Set();
 let redTateCSS = "";
 
-function cssRuleBackground(className) {
+// Reads a property from the page's own CSS rule for `selector` (styled-components rules
+// are single-selector, e.g. ".gdoeVt" or ".ewfjFv svg"), ignoring our overrides.
+function cssRuleProperty(selector, property) {
     for (const sheet of document.styleSheets) {
         let rules;
         try {
@@ -187,12 +191,22 @@ function cssRuleBackground(className) {
             continue; // cross-origin stylesheet
         }
         for (const rule of rules) {
-            if (rule.selectorText === `.${className}`) {
-                return rule.style.backgroundColor;
+            if (rule.selectorText === selector) {
+                return rule.style.getPropertyValue(property);
             }
         }
     }
     return null;
+}
+
+// The styled-components hash class that follows a component's "Name-sc-…" class.
+// `component` is a component name or a RegExp matching it.
+function styledHash(el, component) {
+    const tokens = (el.getAttribute("class") || "").split(/\s+/);
+    const matches = (name) => (component instanceof RegExp ? component.test(name) : name === component);
+    const i = tokens.findIndex((t) => t.includes("-sc-") && matches(t.split("-sc-")[0]));
+    const hash = i >= 0 ? tokens[i + 1] : null;
+    return hash && !hash.includes("-sc-") ? hash : null;
 }
 
 // Reviewed annotations use the song's primary colour (the first colour of the header
@@ -228,9 +242,9 @@ function greyRedTates(doc = document) {
         if (seenHighlightClasses.has(cls)) return;
         seenHighlightClasses.add(cls);
 
-        const hash = cls.split(/\s+/).find((c) => c && !c.includes("-sc-"));
+        const hash = styledHash(el, /^ReferentFragment.*__Highlight$/);
         if (!hash) return;
-        const bg = cssRuleBackground(hash) || getComputedStyle(el).backgroundColor;
+        const bg = cssRuleProperty(`.${hash}`, "background-color") || getComputedStyle(el).backgroundColor;
 
         if (bg === RED_TATE_BG) {
             added += `.${hash} { background-color: ${NORMAL_TATE_BG} !important; color: #000 !important; }\n`;
@@ -243,6 +257,94 @@ function greyRedTates(doc = document) {
         redTateCSS += added;
         applyCSS(settings, doc);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Role colours (GT_ROLES comes from roles.js)
+//
+// Legacy (Bagon) pages use plain classes: ".user_badge-role_icon--editor" for icons and a
+// role class on badges/tooltips for username colours. React pages only colour the role
+// icon, via a styled-components hash class per role, so find those by their default
+// colour (or shape) and override that class.
+// ---------------------------------------------------------------------------
+
+function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}
+
+const roleByIconColor = new Map(GT_ROLES.map((role) => [hexToRgb(role.icon), role.key]));
+const reactRoleClasses = new Map(); // RoleIcon hash class -> role key
+const seenRoleIconClasses = new Set();
+
+function hasCustomRoleColors(roleColors = settings.roleColors) {
+    return !!roleColors && GT_ROLES.some((role) => roleColors[role.key]);
+}
+
+// Fallback when Genius changes a role's default colour (as it did for Editor).
+// Squares are shared by Transcriber and Mediator, so those can't be told apart by shape.
+function roleFromShape(svg) {
+    const first = svg.firstElementChild;
+    if (!first) return null;
+    const tag = first.tagName.toLowerCase();
+    if (tag === "circle") return svg.children.length > 1 ? "verified_artist" : "staff";
+    if (tag === "path" && (first.getAttribute("d") || "").startsWith("m5 0")) return "editor";
+    if (tag === "polygon") {
+        const points = first.getAttribute("points");
+        if (points === "5,0 10,5 5,10 0,5") return "moderator";
+        if (points === "5,1 10,9 0,9") return "contributor";
+    }
+    return null;
+}
+
+function classifyRoleIcons(doc = document) {
+    let added = false;
+    doc.querySelectorAll(sc("RoleIcon__Container")).forEach((el) => {
+        const cls = el.getAttribute("class");
+        if (seenRoleIconClasses.has(cls)) return;
+        seenRoleIconClasses.add(cls);
+
+        const hash = styledHash(el, "RoleIcon__Container");
+        const svg = el.querySelector("svg");
+        if (!hash || !svg) return;
+        const fill = cssRuleProperty(`.${hash} svg`, "fill") || getComputedStyle(svg).fill;
+        const role = roleByIconColor.get(fill) || roleFromShape(svg);
+        if (role) {
+            reactRoleClasses.set(hash, role);
+            added = true;
+        }
+    });
+    if (added) applyCSS(settings, doc);
+}
+
+const legacyNameSelectors = (k) => [
+    `.${k}.user_badge .login`, `.user_badge .${k} .login`, `.user_badge .${k}.mention`,
+    `.${k}.artist_badge .login`, `.artist_badge .${k} .login`, `.artist_badge .${k}.mention`,
+    `.${k}.annotation_unit .login`, `.annotation_unit .${k} .login`, `.annotation_unit .${k}.mention`,
+    `.${k}.annotation_is_loading .login`, `.annotation_is_loading .${k} .login`, `.annotation_is_loading .${k}.mention`,
+    `.user_tooltip.${k} .login`, `.user_tooltip.${k} .user_role`,
+].join(", ");
+
+function roleColorCSS(roleColors) {
+    if (!hasCustomRoleColors(roleColors)) return "";
+    let css = "";
+    for (const role of GT_ROLES) {
+        const color = roleColors[role.key];
+        if (color) {
+            css += `.user_badge-role_icon--${role.key} { fill: ${color} !important; }\n`;
+            for (const [hash, key] of reactRoleClasses) {
+                if (key === role.key) css += `.${hash} svg { fill: ${color} !important; }\n`;
+            }
+        }
+        // Username colours on legacy pages. Emitted for every role (custom or Genius'
+        // default), in Genius' precedence order, so a user with several roles still shows
+        // the same role's colour as before.
+        const nameColor = color || role.name;
+        if (nameColor) {
+            css += `${legacyNameSelectors(role.key)} { color: ${nameColor} !important; }\n`;
+        }
+    }
+    return css;
 }
 
 // ---------------------------------------------------------------------------
@@ -280,6 +382,7 @@ const defaultSettings = {
     profileToggle: false,
     redTateToggle: false,
     recordToggle: false,
+    roleColors: {}, // role key -> "#rrggbb"; missing = Genius' default
 };
 let settings = { ...defaultSettings };
 
@@ -315,6 +418,7 @@ function checkAndAttachIframeObservers() {
 function onMutationsSync() {
     if (settings.feedQAToggle === true) hideFeedQA();
     if (settings.redTateToggle === true) greyRedTates();
+    if (hasCustomRoleColors()) classifyRoleIcons();
 }
 
 (async () => {
