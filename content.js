@@ -235,9 +235,12 @@ function textColorFor(rgbString) {
     return (r * 299 + g * 587 + b * 114) / 1000 > 128 ? "#000" : "#fff";
 }
 
-function greyRedTates(doc = document) {
+const HIGHLIGHT_SELECTOR = `[class*="ReferentFragment"][class*="__Highlight-sc-"]`;
+
+// `elements` defaults to every annotation highlight in `doc`.
+function greyRedTates(doc = document, elements = doc.querySelectorAll(HIGHLIGHT_SELECTOR)) {
     let added = "";
-    doc.querySelectorAll(`[class*="ReferentFragment"][class*="__Highlight-sc-"]`).forEach((el) => {
+    elements.forEach((el) => {
         const cls = el.getAttribute("class");
         if (seenHighlightClasses.has(cls)) return;
         seenHighlightClasses.add(cls);
@@ -257,6 +260,19 @@ function greyRedTates(doc = document) {
         redTateCSS += added;
         applyCSS(settings, doc);
     }
+}
+
+// Hovering an annotation only swaps its class (no nodes are added), so the childList
+// observer never sees the hover style. Check highlights whose class changed.
+function onClassMutations(mutations) {
+    if (settings.redTateToggle !== true) return;
+    const changed = [];
+    for (const m of mutations) {
+        if (m.target.matches(HIGHLIGHT_SELECTOR) && !seenHighlightClasses.has(m.target.getAttribute("class"))) {
+            changed.push(m.target);
+        }
+    }
+    if (changed.length) greyRedTates(document, changed);
 }
 
 // ---------------------------------------------------------------------------
@@ -419,6 +435,11 @@ function onMutationsSync() {
     applyCSS(settings);
 
     new MutationObserver(onMutationsSync).observe(document.documentElement, { childList: true, subtree: true });
+    new MutationObserver(onClassMutations).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class"],
+        subtree: true,
+    });
 
     api.storage.onChanged.addListener((changes, area) => {
         if (area !== "sync") return;
