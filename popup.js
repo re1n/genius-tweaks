@@ -1,3 +1,5 @@
+const api = globalThis.browser ?? globalThis.chrome;
+
 document.addEventListener('DOMContentLoaded', () => {
 	const feedQAToggle = document.getElementById("feed-qa-toggle-switch");
     const globalToggle = document.getElementById("global-toggle-switch");
@@ -24,9 +26,9 @@ document.addEventListener('DOMContentLoaded', () => {
 		"recordToggle": false
 	}
 
-	chrome.storage.sync.get(toggles, (r) => {
+	api.storage.sync.get(toggles).then((r) => {
 		if (typeof r.globalToggle === "undefined") {
-			chrome.storage.sync.set(defaultSettings);
+			api.storage.sync.set(defaultSettings);
 			feedQAToggle.checked = defaultSettings.feedQAToggle;
 			globalToggle.checked = defaultSettings.globalToggle;
 			hoverToggle.checked = defaultSettings.hoverToggle;
@@ -46,22 +48,22 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
 	feedQAToggle.addEventListener("change", () => {
-		chrome.storage.sync.set({ feedQAToggle: feedQAToggle.checked });
+		api.storage.sync.set({ feedQAToggle: feedQAToggle.checked });
 	});
 	globalToggle.addEventListener("change", () => {
-		chrome.storage.sync.set({ globalToggle: globalToggle.checked });
+		api.storage.sync.set({ globalToggle: globalToggle.checked });
 	});
 	hoverToggle.addEventListener("change", () => {
-		chrome.storage.sync.set({ hoverToggle: hoverToggle.checked });
+		api.storage.sync.set({ hoverToggle: hoverToggle.checked });
 	});
 	profileToggle.addEventListener("change", () => {
-		chrome.storage.sync.set({ profileToggle: profileToggle.checked });
+		api.storage.sync.set({ profileToggle: profileToggle.checked });
 	});
 	redTateToggle.addEventListener("change", () => {
-		chrome.storage.sync.set({ redTateToggle: redTateToggle.checked });
+		api.storage.sync.set({ redTateToggle: redTateToggle.checked });
 	});
 	recordToggle.addEventListener("change", () => {
-		chrome.storage.sync.set({ recordToggle: recordToggle.checked });
+		api.storage.sync.set({ recordToggle: recordToggle.checked });
 	});
 
 

@@ -1,192 +1,260 @@
-function findExactLinearGradients() {
-    const stylesheets = document.styleSheets;
-    const gradientData = [];
+const api = globalThis.browser ?? globalThis.chrome;
 
-    for (let sheet of stylesheets) {
-        try {
-            const cssRules = sheet.cssRules || sheet.rules;
-            for (let rule of cssRules) {
-                if (rule.style && rule.style.backgroundImage) {
-                    const backgroundImage = rule.style.backgroundImage;
-                    
-                    if (/^linear-gradient\(/.test(backgroundImage) && !/^repeating-linear-gradient\(/.test(backgroundImage)) {
-                        gradientData.push({
-                            className: rule.selectorText,
-                            gradientValue: backgroundImage
-                        });
-                    }
-                }
-            }
-        } catch (e) {
-            console.warn("Cannot access stylesheet:", sheet.href);
-        }
-    }
-    return gradientData[0].className.substring(1);
-}
+// Genius' React pages use styled-components, whose hashed class names (e.g. ".euPUtW")
+// change on every deploy. The component-name part ("InlineUserBadge__IQ-sc-…") is
+// stable, so match on that instead. Anchored so "UserBadge__Iq" can't match
+// "InlineUserBadge__Iq".
+const sc = (name) => `:is([class^="${name}-sc-"], [class*=" ${name}-sc-"])`;
 
-function updateCSSRule(selector, rule, newValue) {
-    const stylesheets = document.styleSheets;
-    let ruleExists = false;
+const HIDDEN_ATTR = "data-genius-tweaks-hidden";
 
-    for (let sheet of stylesheets) {
-        try {
-            const cssRules = sheet.cssRules || sheet.rules;
-            for (let i = 0; i < cssRules.length; i++) {
-                if (cssRules[i].selectorText === selector) {
-                    cssRules[i].style[rule] = newValue;
-                    ruleExists = true;
-                    break;
-                }
-            }
-        } catch (e) {
-            console.warn("Cannot access stylesheet:", sheet.href);
-        }
-    }
+// ---------------------------------------------------------------------------
+// IQ / records: pure CSS, injected as early as possible so nothing flashes.
+// ---------------------------------------------------------------------------
 
-    if (!ruleExists) {
-        const styleElement = document.createElement("style");
-        styleElement.textContent = `
-            ${selector} {
-                ${rule}: ${newValue} !important;
-            }
-        `;
-        document.head.appendChild(styleElement);
-    }
-}
-
-function getFirstGradientRGB(className) {
-    const stylesheets = document.styleSheets;
-
-    for (let sheet of stylesheets) {
-        try {
-            const cssRules = sheet.cssRules || sheet.rules;
-            for (let rule of cssRules) {
-                if (rule.selectorText && rule.selectorText.includes(`.${className}`)) {
-                    const style = rule.style;
-                    if (style && style.backgroundImage.includes("linear-gradient")) {
-                        const gradient = style.backgroundImage;
-                        const match = gradient.match(/rgb\(\d{1,3},\s*\d{1,3},\s*\d{1,3}\)/);
-                        if (match) {
-                            return match[0];
-                        }
-                    }
-                }
-            }
-        } catch (e) {
-            console.warn("Cannot access stylesheet:", sheet.href);
-        }
-    }
-
-    return null;
-}
-
-(async () => {
-    await chrome.storage.sync.get("redTateToggle", (r) => {
-        if (r.redTateToggle === true) {
-            if (document.readyState === "loading") {
-                document.addEventListener("DOMContentLoaded", () => setTimeout(redTatesGrey, 150));
-            } else {
-                setTimeout(redTatesGrey, 150);
-            }
-        }
-    });
-})();
-
-function getTextColorForRGB(rgbString) {
-  let [r, g, b] = rgbString.match(/\d+/g).map(Number);
-  let brightness = (r * 299 + g * 587 + b * 114) / 1000;
-
-  return brightness > 128 ? "#000" : "#fff";
-};
-
-function redTatesGrey() {
-    const firstGradient = getFirstGradientRGB(findExactLinearGradients());
-    updateCSSRule(".gdoeVt", "background-color", "rgb(233, 233, 233)");
-    updateCSSRule(".lpuVlS", "background-color", firstGradient);
-    updateCSSRule(".lpuVlS", "color", getTextColorForRGB(firstGradient));
-};
-
-const elements = [
-    '.leaderboard-user .user_badge-iq', // IQ values for verified artists in profile LB
-    '.user_badge-iq.user_badge-iq--one_line', // IQ values in lists of Bagon elements
-    '.hSEdAI', // IQ values on Top Scholars today list
-    '.iq_value', // IQ values in forums
-    '.euPUtW', // IQ values in lists of React elements
-    '.gVIgjp', // IQ values in React embeds
-    '.cEbpEC', // IQ values on hover cards
-    '.inbox_line_item_detail_forum_post-body_container .user_badge-iq',
+// IQ values that are always hidden when "Hide IQ" is on.
+const iqSelectors = [
+    // Bagon (legacy Angular pages)
+    ".leaderboard-user .user_badge-iq", // IQ values for verified artists in profile LB
+    ".user_badge-iq.user_badge-iq--one_line", // IQ values in lists of Bagon elements
+    ".iq_value", // IQ values in forums
+    ".inbox_line_item_detail_forum_post-body_container .user_badge-iq",
+    // React
+    sc("InlineUserBadge__IQ"), // IQ next to usernames: contributor lists, Top Scholars, embeds
+    sc("LineItem__IqDifference"), // "+N" IQ earned in activity lists
+    sc("PageHeaderMenu__Iq"), // your own IQ next to the avatar in the navbar
 ];
 
-function replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, recordToggle, doc = document) {
+// "Earn IQ" navbar button. Kept in its own rule: if a browser doesn't support :has(),
+// only this rule is dropped instead of the whole selector list.
+const earnIqSelector = `${sc("StickyNavLoggedIn__Item")}:has(button[aria-label="Earn IQ"])`;
 
-    let styleId = "genius-extension-hide-css";
+// IQ values in user hover cards (shown when "Show IQ when hovering over name" is on).
+const hoverIqSelectors = [
+    ".user_info_with_actions .user_badge-iq", // Bagon hover card
+    ".iqs",
+    sc("UserBadge__Iq"), // React hover card (UserTooltip)
+];
+
+// Leaderboard values are hidden with visibility so the row layout doesn't shift.
+const leaderboardValueSelectors = [
+    ".white_container .leaderboard-sort_value", // Bagon
+    sc("IqEarnersList__AttributionValue"), // React Top Scholars / IQ earners lists
+];
+
+function buildCSS(settings) {
+    let css = `[${HIDDEN_ATTR}] { display: none !important; }\n`;
+
+    if (settings.globalToggle === true) {
+        const hidden = [...iqSelectors];
+        if (settings.hoverToggle !== true) {
+            hidden.push(...hoverIqSelectors);
+        }
+        if (settings.profileToggle !== true) {
+            hidden.push(".profile_identity-iq");
+        }
+        css += hidden.join(",\n") + " { display: none !important; }\n";
+        css += earnIqSelector + " { display: none !important; }\n";
+        css += leaderboardValueSelectors.join(",\n") + " { visibility: hidden !important; }\n";
+    }
+
+    if (settings.recordToggle === true) {
+        css += "profile-achievements { display: none !important; }\n";
+    }
+
+    if (settings.redTateToggle === true) {
+        css += redTateCSS;
+    }
+    return css;
+}
+
+function applyCSS(settings, doc = document) {
+    const styleId = "genius-extension-hide-css";
     let style = doc.getElementById(styleId);
     if (!style) {
         style = doc.createElement("style");
         style.id = styleId;
-        let target = doc.head || doc.documentElement;
-        if (target) {
-            target.appendChild(style);
-        }
-    }
-    
-    let css = "";
-    
-    if (globalToggle === true) {
-        let els = elements.join(", ");
-        if (hoverToggle === false) {
-            els += ", .user_info_with_actions .user_badge-iq, .iqs, .dvgEip";
-        }
-        if (profileToggle === false) {
-            els += ", .profile_identity-iq";
-        }
-        css += els + " { display: none !important; }\n";
-        css += ".white_container .leaderboard-sort_value, .hcvsCs { visibility: hidden !important; }\n";
+        const target = doc.head || doc.documentElement;
+        if (!target) return;
+        target.appendChild(style);
+    } else if (doc.head && style.parentNode !== doc.head) {
+        // Injected at document_start before <head> existed; move it so it isn't lost.
+        doc.head.appendChild(style);
     }
 
-    if (recordToggle === true) {
-        css += "profile-achievements { display: none !important; }\n";
+    const css = buildCSS(settings);
+    if (style.textContent !== css) {
+        style.textContent = css;
     }
-    style.textContent = css;
+}
 
-    if (feedQAToggle === true) {
-        const qa = Array.from(doc.querySelectorAll(".chjJks, .gKIXvM, inbox[inbox-name='newsfeed_inbox'] .feed_dropdown-item"))
-        .filter(el => el.textContent.includes("a question on"));
-        qa.forEach((element) => {
-            element.style.display = "none";
-        })
-    };
+// ---------------------------------------------------------------------------
+// Feed Q&A
+// ---------------------------------------------------------------------------
 
-    if (globalToggle === true) {
-        let els = elements.join(", ");
-        if (hoverToggle === false) {
-            els += ", .user_info_with_actions .user_badge-iq, .iqs, .dvgEip";
-        }
-        if (profileToggle === false) {
-            els += ", .profile_identity-iq";
-        }
+const QA_PATTERN = /\b(asked|answered) a question on\b/;
+const feedState = new WeakMap(); // list element -> { timer, nudgedAtCount }
 
-        const iqElements = doc.querySelectorAll(els);
-        iqElements.forEach((element) => {
-            element.style.display = "none";
-        });
+function feedLists(doc) {
+    const lists = [];
+    doc.querySelectorAll('button[aria-label="Feed"][aria-controls]').forEach((btn) => {
+        const box = doc.getElementById(btn.getAttribute("aria-controls"));
+        const list = box && box.querySelector(sc("LineItemList__Container"));
+        if (list) lists.push(list);
+    });
+    return lists;
+}
 
-        const leaderboardIQ = doc.querySelectorAll(".white_container .leaderboard-sort_value");
-        leaderboardIQ.forEach((element) => {
-            element.style.visibility = "hidden";
-        });
-
-        const navbarIQ = doc.querySelectorAll('[class*="TextLabel-sc"]');
-        navbarIQ.forEach((element) => {
-            if (element.textContent.includes("Earn")) {
-                element.parentNode.parentNode.parentNode.parentNode.style.display = "none";
-            } else if (element.textContent.includes("IQ")) {
-                element.parentNode.style.display = "none";
+function hideFeedQA(doc = document) {
+    for (const list of feedLists(doc)) {
+        let hidAny = false;
+        for (const row of list.children) {
+            const msg = row.querySelector(sc("LineItem__MessageContent"));
+            if (!msg) continue;
+            const isQA = QA_PATTERN.test(msg.textContent);
+            if (isQA !== row.hasAttribute(HIDDEN_ATTR)) {
+                row.toggleAttribute(HIDDEN_ATTR, isQA);
             }
-        });
+            hidAny ||= isQA;
+        }
+        if (hidAny) scheduleFeedNudge(list);
+    }
 
-        const bagonNavbarIQ = doc.querySelectorAll('[class*="header-action-label"]');
-        bagonNavbarIQ.forEach((element) => {
+    // Bagon feed dropdown (legacy pages)
+    doc.querySelectorAll("inbox[inbox-name='newsfeed_inbox'] .feed_dropdown-item").forEach((el) => {
+        if (QA_PATTERN.test(el.textContent)) el.setAttribute(HIDDEN_ATTR, "");
+    });
+}
+
+// The feed loads more items when its sentinel (the spinner at the bottom) scrolls into
+// view, via an IntersectionObserver. If hidden rows leave the sentinel in view the whole
+// time, the observer never sees it *enter* again and loading stalls. Hiding and re-showing
+// the sentinel makes the observer fire again. Done at most once per page of items, once
+// the list has settled.
+function scheduleFeedNudge(list) {
+    let state = feedState.get(list);
+    if (!state) {
+        state = { timer: null, nudgedAtCount: -1 };
+        feedState.set(list, state);
+    }
+    clearTimeout(state.timer);
+    state.timer = setTimeout(() => {
+        const sentinel = list.querySelector(sc("InfiniteScrollSentinel__Container"));
+        if (!sentinel || !sentinel.isConnected) return;
+        const count = list.children.length;
+        if (count === state.nudgedAtCount) return; // already nudged for this page
+        if (!isVisibleInScrollParent(sentinel)) return;
+
+        state.nudgedAtCount = count;
+        sentinel.style.display = "none";
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            sentinel.style.display = "";
+        }));
+    }, 250);
+}
+
+function isVisibleInScrollParent(el) {
+    const r = el.getBoundingClientRect();
+    let p = el.parentElement;
+    while (p && p !== document.body) {
+        const oy = getComputedStyle(p).overflowY;
+        if (oy === "auto" || oy === "scroll") {
+            const pr = p.getBoundingClientRect();
+            return r.top < pr.bottom && r.bottom > pr.top;
+        }
+        p = p.parentElement;
+    }
+    return r.top < window.innerHeight && r.bottom > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Red tates: unreviewed annotations get a red highlight for Editors+. The highlight's
+// class is a styled-components hash, so find it by its colour and override that class.
+// ---------------------------------------------------------------------------
+
+const RED_TATE_BG = "rgb(250, 120, 120)"; // unreviewed annotation
+const RED_TATE_ACTIVE_BG = "rgb(255, 97, 97)"; // unreviewed annotation, opened/hovered
+const NORMAL_TATE_BG = "rgb(233, 233, 233)";
+const seenHighlightClasses = new Set();
+let redTateCSS = "";
+
+function cssRuleBackground(className) {
+    for (const sheet of document.styleSheets) {
+        let rules;
+        try {
+            rules = sheet.cssRules;
+        } catch (e) {
+            continue; // cross-origin stylesheet
+        }
+        for (const rule of rules) {
+            if (rule.selectorText === `.${className}`) {
+                return rule.style.backgroundColor;
+            }
+        }
+    }
+    return null;
+}
+
+// Reviewed annotations use the song's primary colour (the first colour of the header
+// gradient) when opened; use the same for opened red tates.
+function songPrimaryColor() {
+    for (const sheet of document.styleSheets) {
+        let rules;
+        try {
+            rules = sheet.cssRules;
+        } catch (e) {
+            continue;
+        }
+        for (const rule of rules) {
+            const bgi = rule.style && rule.style.backgroundImage;
+            if (bgi && bgi.startsWith("linear-gradient(")) {
+                const match = bgi.match(/rgb\(\d{1,3},\s*\d{1,3},\s*\d{1,3}\)/);
+                if (match) return match[0];
+            }
+        }
+    }
+    return "rgb(0, 0, 0)";
+}
+
+function textColorFor(rgbString) {
+    const [r, g, b] = rgbString.match(/\d+/g).map(Number);
+    return (r * 299 + g * 587 + b * 114) / 1000 > 128 ? "#000" : "#fff";
+}
+
+function greyRedTates(doc = document) {
+    let added = "";
+    doc.querySelectorAll(`[class*="ReferentFragment"][class*="__Highlight-sc-"]`).forEach((el) => {
+        const cls = el.getAttribute("class");
+        if (seenHighlightClasses.has(cls)) return;
+        seenHighlightClasses.add(cls);
+
+        const hash = cls.split(/\s+/).find((c) => c && !c.includes("-sc-"));
+        if (!hash) return;
+        const bg = cssRuleBackground(hash) || getComputedStyle(el).backgroundColor;
+
+        if (bg === RED_TATE_BG) {
+            added += `.${hash} { background-color: ${NORMAL_TATE_BG} !important; color: #000 !important; }\n`;
+        } else if (bg === RED_TATE_ACTIVE_BG) {
+            const active = songPrimaryColor();
+            added += `.${hash} { background-color: ${active} !important; color: ${textColorFor(active)} !important; }\n`;
+        }
+    });
+    if (added) {
+        redTateCSS += added;
+        applyCSS(settings, doc);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Things that still need JS on every DOM change (debounced)
+// ---------------------------------------------------------------------------
+
+function replaceValues(settings, doc = document) {
+    applyCSS(settings, doc);
+
+    if (settings.globalToggle === true) {
+        // Bagon navbar (legacy pages)
+        doc.querySelectorAll('[class*="header-action-label"]').forEach((element) => {
             if (element.textContent.includes("Earn")) {
                 element.parentNode.style.display = "none";
             } else if (element.textContent.includes("IQ")) {
@@ -194,25 +262,6 @@ function replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, r
             }
         });
     }
-    if (recordToggle === true) {
-        const recordElements = doc.querySelectorAll('profile-achievements');
-        recordElements.forEach((element) => {
-            element.remove();
-        });
-    }
-}
-
-function handleNavigation() {
-    const currentUrl = location.href;
-    let lastUrl = currentUrl;
-    const urlObserver = new MutationObserver(() => {
-        const newUrl = location.href;
-        if (newUrl !== lastUrl) {
-            lastUrl = newUrl;
-            replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle);
-        }
-    });
-    urlObserver.observe(document.body, { childList: true, subtree: true });
 }
 
 function debounce(func, wait) {
@@ -223,8 +272,34 @@ function debounce(func, wait) {
     };
 }
 
-let globalToggle, hoverToggle, profileToggle, feedQAToggle, recordToggle;
-let observer;
+// Same defaults as popup.js, so the extension works before the popup is first opened.
+const defaultSettings = {
+    feedQAToggle: true,
+    globalToggle: true,
+    hoverToggle: false,
+    profileToggle: false,
+    redTateToggle: false,
+    recordToggle: false,
+};
+let settings = { ...defaultSettings };
+
+function attachObserverToIframe(iframe) {
+    iframe.addEventListener("load", () => {
+        try {
+            const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
+            if (!iframeDoc || !iframeDoc.body) return;
+
+            replaceValues(settings, iframeDoc); // Run once on load
+
+            const iframeObserver = new MutationObserver(
+                debounce(() => replaceValues(settings, iframeDoc), 300)
+            );
+            iframeObserver.observe(iframeDoc.body, { childList: true, subtree: true });
+        } catch (e) {
+            // Cross-origin iframe (ads, players): nothing to do.
+        }
+    });
+}
 
 function checkAndAttachIframeObservers() {
     document.querySelectorAll("iframe").forEach((iframe) => {
@@ -235,53 +310,50 @@ function checkAndAttachIframeObservers() {
     });
 }
 
-function attachObserverToIframe(iframe) {
-    iframe.addEventListener("load", () => {
-        try {
-            const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
-            if (!iframeDoc) return;
-
-            replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, iframeDoc); // Run once on load
-
-            const iframeObserver = new MutationObserver(
-                debounce(() => replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, iframeDoc), 300)
-            );
-
-            iframeObserver.observe(iframeDoc.body, { childList: true, subtree: true });
-        } catch (e) {
-            console.warn("Cannot access iframe content due to cross-origin restrictions", e);
-        }
-    });
+// Runs synchronously in the MutationObserver callback, i.e. before the browser paints
+// the new nodes, so hidden items never flash on screen. Keep it cheap.
+function onMutationsSync() {
+    if (settings.feedQAToggle === true) hideFeedQA();
+    if (settings.redTateToggle === true) greyRedTates();
 }
 
 (async () => {
-    await chrome.storage.sync.get("feedQAToggle", (r) => { feedQAToggle = r.feedQAToggle; });
-    await chrome.storage.sync.get("hoverToggle", (r) => { hoverToggle = r.hoverToggle; });
-    await chrome.storage.sync.get("profileToggle", (r) => { profileToggle = r.profileToggle; });
-    await chrome.storage.sync.get("globalToggle", (r) => { globalToggle = r.globalToggle; });
-    await chrome.storage.sync.get("recordToggle", (r) => { recordToggle = r.recordToggle; });
-    
-    replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, recordToggle);
+    settings = await api.storage.sync.get(defaultSettings);
 
-    function initDOMObservers() {
-        const targetNode = document.body;
-        const config = { childList: true, subtree: true };
-        
-        observer = new MutationObserver(
+    // Apply the CSS immediately (document_start) so hidden values never flash on screen.
+    applyCSS(settings);
+
+    new MutationObserver(onMutationsSync).observe(document.documentElement, { childList: true, subtree: true });
+
+    api.storage.onChanged.addListener((changes, area) => {
+        if (area !== "sync") return;
+        for (const [key, { newValue }] of Object.entries(changes)) {
+            settings[key] = newValue;
+        }
+        if (settings.feedQAToggle !== true) {
+            document.querySelectorAll(`[${HIDDEN_ATTR}]`).forEach((el) => el.removeAttribute(HIDDEN_ATTR));
+        }
+        replaceValues(settings);
+        onMutationsSync();
+    });
+
+    function onReady() {
+        replaceValues(settings);
+        onMutationsSync();
+        checkAndAttachIframeObservers();
+
+        const observer = new MutationObserver(
             debounce(() => {
-                replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, recordToggle);
+                replaceValues(settings);
                 checkAndAttachIframeObservers();
             }, 300)
         );
-
-        handleNavigation();
-        replaceValues(globalToggle, hoverToggle, profileToggle, feedQAToggle, recordToggle);
-        observer.observe(targetNode, config);
+        observer.observe(document.body, { childList: true, subtree: true });
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initDOMObservers);
+        document.addEventListener("DOMContentLoaded", onReady);
     } else {
-        initDOMObservers();
+        onReady();
     }
 })();
